@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>채수혁 엔지니어링 블로그 — ienrum.github.io</title>
+  <meta name="description" content="상태 정합성, 동시성 제어, 회귀 테스트를 중심으로 웹·앱·백엔드 문제 해결 과정을 기록합니다." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <style>
+:root {
+  --bg: #ffffff;
+  --surface: #f8fafc;
+  --text: #0f172a;
+  --muted: #475569;
+  --border: #e2e8f0;
+  --accent: #1d4ed8;
+  --code-bg: #0f172a;
+  --code-fg: #e2e8f0;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 40px 24px 88px;
+}
+header.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 18px;
+  margin-bottom: 36px;
+  border-bottom: 1px solid var(--border);
+}
+.brand {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--text);
+  text-decoration: none;
+}
+nav.links {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 0.92rem;
+}
+nav.links a {
+  color: var(--muted);
+  text-decoration: none;
+}
+nav.links a:hover { color: var(--accent); text-decoration: underline; }
+h1 {
+  font-size: clamp(1.55rem, 3vw, 2.05rem);
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  margin: 0 0 12px;
+}
+.meta {
+  color: var(--muted);
+  font-size: 0.92rem;
+  margin-bottom: 28px;
+}
+h2 {
+  font-size: 1.3rem;
+  margin: 42px 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.015em;
+}
+p { margin: 0 0 16px; }
+ul, ol { margin: 0 0 18px; padding-left: 22px; }
+li { margin-bottom: 8px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+blockquote {
+  margin: 0 0 24px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+hr { border: 0; border-top: 1px solid var(--border); margin: 32px 0; }
+code {
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+pre.code-block {
+  background: var(--code-bg);
+  color: var(--code-fg);
+  padding: 18px 20px;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  margin: 18px 0 24px;
+}
+pre.code-block code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+.diagram {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px;
+  margin: 20px 0 24px;
+  overflow-x: auto;
+  text-align: center;
+}
+.table-wrap { overflow-x: auto; margin: 18px 0 24px; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+th, td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+th {
+  background: var(--surface);
+  font-weight: 600;
+  color: var(--text);
+}
+.card {
+  display: block;
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  margin-bottom: 16px;
+  transition: border-color 0.15s ease;
+  text-decoration: none;
+  color: inherit;
+}
+.card:hover { border-color: var(--accent); text-decoration: none; }
+.card h3 { margin: 0 0 8px; font-size: 1.12rem; color: var(--text); }
+.card p { margin: 0 0 10px; color: var(--muted); font-size: 0.95rem; }
+.tag {
+  display: inline-block;
+  font-size: 0.78rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: var(--accent);
+  margin-right: 6px;
+}
+footer {
+  margin-top: 56px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.88rem;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-nav">
+      <a class="brand" href="/">ienrum.dev · 채수혁</a>
+      <nav class="links">
+        <a href="https://github.com/ienrum" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://velog.io/@ienrum/posts" target="_blank" rel="noopener">Velog (30)</a>
+        <a href="https://play.google.com/store/apps/details?id=kr.cookbox.app" target="_blank" rel="noopener">CookBox Play</a>
+        <a href="https://play.google.com/store/apps/details?id=com.DumbleGame.HappyDumble" target="_blank" rel="noopener">Happy Flip</a>
+      </nav>
+    </header>
+    <section style="margin-bottom: 36px;">
+      <h1>채수혁 엔지니어링 노트</h1>
+      <p class="meta">TypeScript · Flutter · NestJS — 비동기 상태 정합성과 동시성·회귀 테스트를 중심으로 문제 해결 과정을 기록합니다.</p>
+    </section>
+    <section>
+      <h2>Featured Deep-Dive</h2>
+      <a class="card" href="/posts/callmachine-fsm-sse-race/">
+        <h3>비동기 통화 상태 꼬임과 매칭 취소 경합을 순수 상태머신(FSM)과 Effect Runner로 분리해 해결한 설계</h3>
+        <p>외부 SSE 스트림, 통화 SDK 콜백, 사용자 취소가 동시에 겹칠 때 상태가 꼬이던 문제를 순수 상태 판단(reduce)과 Effect Runner로 분리해 단위 테스트 88건으로 고정한 설계 기록입니다.</p>
+        <div>
+          <span class="tag">FSM</span>
+          <span class="tag">SSE Race Condition</span>
+          <span class="tag">Flutter / Architecture</span>
+          <span style="color: var(--muted); font-size: 0.84rem;">2026-12-22</span>
+        </div>
+      </a>
+    </section>
+    <section>
+      <h2>Archive &amp; Shipped Products</h2>
+      <ul>
+        <li><a href="https://velog.io/@ienrum/posts" target="_blank" rel="noopener"><strong>Velog 기술 블로그 아카이브 (30편)</strong></a> — NestJS Exception Filter, BookyBear CI/CD, TypeScript, MSW 등 기존 작성 글</li>
+        <li><a href="https://play.google.com/store/apps/details?id=kr.cookbox.app" target="_blank" rel="noopener"><strong>쿡박스 (CookBox) · Google Play</strong></a> (<a href="https://cookbox-kr.vercel.app/" target="_blank" rel="noopener">소개 페이지</a>) — SNS 레시피→장보기 앱 (Expo RN · Supabase · Gemini JSON)</li>
+        <li><a href="https://play.google.com/store/apps/details?id=com.DumbleGame.HappyDumble" target="_blank" rel="noopener"><strong>Happy Flip · Google Play (1,058+ 다운로드)</strong></a> — 직접 개발·출시한 물리 게임</li>
+        <li><a href="https://github.com/TanStack/query/pull/7260" target="_blank" rel="noopener"><strong>TanStack Query PR #7260</strong></a> — <code>useQuery</code> <code>initialData</code> TypeScript 오버로드 순서 수정 병합</li>
+      </ul>
+    </section>
+    <footer>
+      <span>채수혁 (Suhyeok Chae)</span>
+      <span><a href="https://github.com/ienrum" target="_blank" rel="noopener">github.com/ienrum</a></span>
+    </footer>
+  </div>
+</body>
+</html>

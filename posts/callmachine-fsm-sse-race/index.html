@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>비동기 통화 상태 꼬임과 매칭 취소 경합을 순수 상태머신(FSM)과 Effect Runner로 분리해 해결한 설계 — 채수혁 엔지니어링 노트</title>
+  <meta name="description" content="실시간 영상통화·매칭 앱에서 발생하는 비동기 이벤트 꼬임과 SSE 취소 경합을 순수 상태머신(FSM)과 Effect Runner 분리로 해결하고 단위 테스트 88건으로 검증한 아키텍처 기록." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <style>
+:root {
+  --bg: #ffffff;
+  --surface: #f8fafc;
+  --text: #0f172a;
+  --muted: #475569;
+  --border: #e2e8f0;
+  --accent: #1d4ed8;
+  --code-bg: #0f172a;
+  --code-fg: #e2e8f0;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 40px 24px 88px;
+}
+header.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 18px;
+  margin-bottom: 36px;
+  border-bottom: 1px solid var(--border);
+}
+.brand {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--text);
+  text-decoration: none;
+}
+nav.links {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 0.92rem;
+}
+nav.links a {
+  color: var(--muted);
+  text-decoration: none;
+}
+nav.links a:hover { color: var(--accent); text-decoration: underline; }
+h1 {
+  font-size: clamp(1.55rem, 3vw, 2.05rem);
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  margin: 0 0 12px;
+}
+.meta {
+  color: var(--muted);
+  font-size: 0.92rem;
+  margin-bottom: 28px;
+}
+h2 {
+  font-size: 1.3rem;
+  margin: 42px 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.015em;
+}
+p { margin: 0 0 16px; }
+ul, ol { margin: 0 0 18px; padding-left: 22px; }
+li { margin-bottom: 8px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+blockquote {
+  margin: 0 0 24px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+hr { border: 0; border-top: 1px solid var(--border); margin: 32px 0; }
+code {
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+pre.code-block {
+  background: var(--code-bg);
+  color: var(--code-fg);
+  padding: 18px 20px;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  margin: 18px 0 24px;
+}
+pre.code-block code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+.diagram {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px;
+  margin: 20px 0 24px;
+  overflow-x: auto;
+  text-align: center;
+}
+.table-wrap { overflow-x: auto; margin: 18px 0 24px; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+th, td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+th {
+  background: var(--surface);
+  font-weight: 600;
+  color: var(--text);
+}
+.card {
+  display: block;
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  margin-bottom: 16px;
+  transition: border-color 0.15s ease;
+  text-decoration: none;
+  color: inherit;
+}
+.card:hover { border-color: var(--accent); text-decoration: none; }
+.card h3 { margin: 0 0 8px; font-size: 1.12rem; color: var(--text); }
+.card p { margin: 0 0 10px; color: var(--muted); font-size: 0.95rem; }
+.tag {
+  display: inline-block;
+  font-size: 0.78rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: var(--accent);
+  margin-right: 6px;
+}
+footer {
+  margin-top: 56px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.88rem;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-nav">
+      <a class="brand" href="/">ienrum.dev · 채수혁</a>
+      <nav class="links">
+        <a href="/">글 목록</a>
+        <a href="https://github.com/ienrum" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://velog.io/@ienrum/posts" target="_blank" rel="noopener">Velog (30)</a>
+        <a href="https://play.google.com/store/apps/details?id=kr.cookbox.app" target="_blank" rel="noopener">CookBox Play</a>
+      </nav>
+    </header>
+    <article>
+      <h1>비동기 통화 상태 꼬임과 매칭 취소 경합을 순수 상태머신(FSM)과 Effect Runner로 분리해 해결한 설계</h1>
+      <div class="meta">2026-12-22 · 채수혁 · Architecture / FSM / Concurrency</div>
+      <blockquote><strong>비공개 범위 안내</strong>: 이 글은 실시간 영상통화·매칭 클라이언트에서 겪은 비동기 상태 경합 문제를 일반화된 아키텍처 패턴으로 정리한 기록입니다. 특정 회사 내부 코드, 실제 엔드포인트·식별자, 사내 문서 링크, 비공개 지표는 포함하지 않으며 모든 코드와 다이어그램은 개념 설명용 예시입니다.</blockquote>
+<hr />
+<h2>1. 들어가며: 왜 실시간 통화 화면은 꼭 엣지 케이스에서 꼬일까</h2>
+<p>실시간 매칭과 영상통화를 다루는 앱은 일반 CRUD 화면과 결이 다릅니다. 사용자 입력(매칭 시작·취소·거절·종료)만 있는 게 아니라, 서버가 SSE(Server-Sent Events)나 푸시로 밀어 넣는 이벤트와 WebRTC/통화 SDK 콜백이 동시에 쏟아집니다.</p>
+<p>문제는 이런 이벤트들이 우리가 기대한 순서대로 도착하지 않는다는 점입니다. 대표적으로 두 가지 버그가 반복해서 터졌습니다.</p>
+<ol><li><strong>늦게 도착한 이벤트가 종료된 통화를 되살리는 문제</strong>: 사용자가 이미 거절이나 종료를 눌러 화면을 빠져나왔는데, 직전에 날아가던 SDK 연결 성공 콜백이나 서버 매칭 이벤트가 뒤늦게 도착해 통화 화면으로 다시 진입해 버립니다.</li><li><strong>매칭 취소와 SSE 종료가 겹치는 경합(Race Condition)</strong>: 사용자가 매칭 취소를 누른 순간, 기존 SSE 스트림을 닫는 비동기 정리 작업과 서버 취소 API 호출이 뒤엉킵니다. 스트림이 완전히 닫히기 전에 마지막 매칭 성공 이벤트가 끼어들면, 클라이언트에서는 &quot;취소됨&quot;을 띄웠는데 서버와 상대방 쪽에서는 통화가 열린 채 남는 어긋남이 생깁니다.</li></ol>
+<p>처음에는 다른 화면처럼 boolean 플래그(<code>isCancelling</code>, <code>isEnding</code>, <code>isSdkJoined</code>)를 하나씩 덧붙여 막으려 했습니다. 하지만 플래그가 4개만 넘어가도 가능한 조합이 16가지로 불어나고, &quot;취소 버튼을 누른 뒤 0.2초 만에 매칭 이벤트가 오고 동시에 네트워크가 끊긴 경우&quot; 같은 경합을 단위 테스트로 재현할 방법이 없었습니다. 상태 판단 로직과 통화 SDK 호출이 한 클래스 안에 뒤섞여 있었기 때문입니다.</p>
+<hr />
+<h2>2. 대안 비교: 왜 순수 상태머신(FSM) + Effect 분리를 택했는가</h2>
+<p>문제를 구조적으로 풀기 위해 세 가지 접근을 비교했습니다.</p>
+<div class="table-wrap"><table><thead><tr><th>접근 방식</th><th>장점</th><th>한계 및 채택 여부</th></tr></thead><tbody><tr><td><strong>1. 기존 Controller에 플래그·가드 추가</strong></td><td>당장 코드 수정량이 적음</td><td>상태 조합이 기하급수적으로 늘어나고, 수정할 때마다 다른 경로에서 회귀 버그 발생 (<strong>기각</strong>)</td></tr><tr><td><strong>2. 비동기 Lock / Mutex로 진입 직렬화</strong></td><td>동시 실행 자체를 막아 단순 경합을 줄임</td><td>이벤트 도착 순서 자체가 뒤집히는 문제(&quot;종료 뒤 도착한 연결 이벤트&quot;)는 해결 못 함. SDK Mock 없이는 테스트도 무거움 (<strong>부분 보조로만 활용</strong>)</td></tr><tr><td><strong>3. 순수 FSM(<code>reduce</code>) + <code>EffectRunner</code> 분리</strong></td><td>상태 판단이 순수 함수가 되어 SDK 없이 이벤트 시퀀스만으로 모든 경합을 단위 테스트 가능. 허용되지 않은 전이를 명시적으로 무시</td><td>초기 보일러플레이트(State/Event/Effect 타입 정의)가 늘어나고 팀원이 흐름을 익혀야 함 (<strong>채택</strong>)</td></tr></tbody></table></div>
+<p>핵심 기준은 하나였습니다. <strong>&quot;실제 통화 SDK나 네트워크를 띄우지 않고도, 뒤엉킨 이벤트 순서를 밀리초 단위로 재현해 회귀 테스트로 고정할 수 있는가?&quot;</strong></p>
+<p>상태 판단을 부수효과(SDK 호출·API 요청·SSE 구독 해제)에서 완전히 떼어내면 이 조건을 만족합니다.</p>
+<hr />
+<h2>3. 상태 전이 설계: 허용된 전이만 통과시키는 단방향 모델</h2>
+<p>먼저 앱이 가질 수 있는 통화·매칭 상태를 겹치지 않는 열거형으로 고정했습니다. 핵심은 <strong>한번 <code>cancelling</code>이나 <code>ending</code>·<code>ended</code>에 진입한 세션은 늦게 도착한 <code>matchFound</code>나 <code>sdkJoined</code> 이벤트로 절대 되돌아가지 못하게 막는 것</strong>입니다.</p>
+<div class="diagram"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; idle
+    idle --&gt; matching : StartMatch
+    matching --&gt; cancelling : RequestCancel
+    matching --&gt; connecting : MatchFound
+    cancelling --&gt; idle : CancelCompleted
+    connecting --&gt; connected : SdkJoined
+    connecting --&gt; ending : Hangup / Timeout / RemoteEnded
+    connected --&gt; ending : Hangup / RemoteEnded / SdkError
+    ending --&gt; ended : CleanupDone
+    ended --&gt; idle : ResetSession</pre></div>
+<p>다이어그램 밖의 전이(예: <code>cancelling</code> 상태에서 뒤늦게 들어온 <code>MatchFound</code>, <code>ending</code> 상태에서 도착한 <code>SdkJoined</code>)는 예외를 던져 앱을 죽이는 대신 <strong>명시적으로 무시(no-op)하거나 정리 Effect만 발행</strong>하도록 테이블에 고정했습니다.</p>
+<hr />
+<h2>4. 구현 패턴: <code>CallMachine.reduce</code>와 <code>CallEffectRunner</code> 분리</h2>
+<p>구현은 두 계층으로 나눴습니다.</p>
+<ol><li><strong><code>CallMachine.reduce(state, event) -&gt; Transition(nextState, effects)</code></strong>: 외부 의존성이 0인 순수 함수입니다. 현재 상태와 이벤트를 받아 다음 상태와 실행할 부수효과 목록(<code>List&lt;CallEffect&gt;</code>)만 돌려줍니다.</li><li><strong><code>CallEffectRunner</code></strong>: <code>Transition</code>이 반환한 <code>CallEffect</code>를 실제 SDK 호출, REST API 요청, SSE 스트림 종료로 실행하고, 그 결과를 다시 <code>CallEvent</code>로 머신에 돌려보냅니다.</li></ol>
+<p>아래는 개념을 단순화한 일반화 예시(Dart 스타일 의사코드)입니다.</p>
+<pre class="code-block"><code class="lang-dart">enum CallPhase {
+  idle,
+  matching,
+  cancelling,
+  connecting,
+  connected,
+  ending,
+  ended,
+}
+
+sealed class CallEvent {}
+class StartMatch extends CallEvent {}
+class RequestCancel extends CallEvent {}
+class SseClosed extends CallEvent { final String sessionId; SseClosed(this.sessionId); }
+class CancelApiSucceeded extends CallEvent { final String sessionId; CancelApiSucceeded(this.sessionId); }
+class MatchFound extends CallEvent { final String sessionId; final String callId; MatchFound(this.sessionId, this.callId); }
+class SdkJoined extends CallEvent { final String callId; SdkJoined(this.callId); }
+class HangupRequested extends CallEvent {}
+
+sealed class CallEffect {}
+class OpenMatchSse extends CallEffect { final String sessionId; OpenMatchSse(this.sessionId); }
+class CloseMatchSse extends CallEffect { final String sessionId; CloseMatchSse(this.sessionId); }
+class CallCancelApi extends CallEffect { final String sessionId; CallCancelApi(this.sessionId); }
+class JoinRtcRoom extends CallEffect { final String callId; JoinRtcRoom(this.callId); }
+class LeaveRtcRoom extends CallEffect { final String callId; LeaveRtcRoom(this.callId); }
+
+class Transition {
+  final CallState next;
+  final List&lt;CallEffect&gt; effects;
+  const Transition(this.next, [this.effects = const []]);
+}
+
+Transition reduce(CallState state, CallEvent event) {
+  switch ((state.phase, event)) {
+    case (CallPhase.matching, RequestCancel()):
+      // 취소 요청 시 즉시 API를 쏘지 않고, 먼저 SSE 종료를 지시한다.
+      return Transition(
+        state.copyWith(phase: CallPhase.cancelling),
+        [CloseMatchSse(state.sessionId)],
+      );
+
+    case (CallPhase.cancelling, SseClosed(:final sessionId))
+        when sessionId == state.sessionId:
+      // SSE 스트림이 닫힌 것이 확인된 뒤에야 서버 취소 API를 호출한다.
+      return Transition(state, [CallCancelApi(sessionId)]);
+
+    case (CallPhase.cancelling, MatchFound()):
+      // 취소 중 뒤늦게 도착한 매칭 이벤트는 화면을 되살리지 않고 무시한다.
+      return Transition(state);
+
+    case (CallPhase.cancelling, CancelApiSucceeded(:final sessionId))
+        when sessionId == state.sessionId:
+      return Transition(CallState.idle());
+
+    case (CallPhase.connecting, SdkJoined(:final callId))
+        when callId == state.callId:
+      return Transition(state.copyWith(phase: CallPhase.connected));
+
+    case (CallPhase.ending || CallPhase.ended, SdkJoined()):
+      // 이미 종료 절차에 들어간 뒤 도착한 SDK 콜백은 상태를 덮어쓰지 않고 정리만 보낸다.
+      return Transition(state, [LeaveRtcRoom(event.callId)]);
+
+    default:
+      return Transition(state);
+  }
+}</code></pre>
+<p>코드에서 두 가지 장치가 경합을 막아 줍니다.</p>
+<ul><li><strong><code>sessionId</code> / <code>callId</code> 가드</strong>: 이전 매칭이나 이전 통화에서 늦게 날아온 콜백이 현재 세션 상태를 오염시키지 못하도록 식별자를 조건으로 확인합니다.</li><li><strong>부수효과의 데이터화</strong>: <code>reduce</code> 안에서는 <code>await</code>나 SDK 호출을 직접 실행하지 않습니다. 덕분에 상태 전이 중 중간 지점에서 다른 비동기 이벤트가 끼어들어 객체 필드를 반쯤 수정하는 일이 사라집니다.</li></ul>
+<hr />
+<h2>5. SSE 매칭 취소 경합 해결: &quot;종료 대기 → 취소 호출&quot; 순서 분리</h2>
+<p>가장 까다로웠던 버그는 매칭 취소 시점이었습니다. 기존에는 취소 버튼을 누르면 SSE 스트림 종료와 취소 API 호출을 동시에 실행하거나, 스트림 종료 완료를 기다리지 않고 UI를 먼저 <code>idle</code>로 돌렸습니다.</p>
+<div class="diagram"><pre class="mermaid">sequenceDiagram
+    participant U as User
+    participant M as CallMachine
+    participant S as SSE Stream
+    participant API as Cancel API
+
+    Note over U,API: Before (경합 발생)
+    U-&gt;&gt;API: POST /match/cancel
+    U--xS: close() 비동기 호출 (미완료)
+    S--&gt;&gt;U: 지연된 MatchFound 이벤트 도착 -&gt; 통화 화면 재진입!
+
+    Note over U,API: After (순서 분리 + 상태 가드)
+    U-&gt;&gt;M: RequestCancel
+    M-&gt;&gt;M: phase = cancelling
+    M-&gt;&gt;S: Effect: CloseMatchSse(sessionId)
+    S--&gt;&gt;M: 지연 MatchFound 도착 -&gt; cancelling 상태이므로 무시
+    S--&gt;&gt;M: Event: SseClosed(sessionId)
+    M-&gt;&gt;API: Effect: CallCancelApi(sessionId)
+    API--&gt;&gt;M: Event: CancelApiSucceeded(sessionId)
+    M-&gt;&gt;M: phase = idle</pre></div>
+<p>흐름을 두 단계로 쪼개고 상태를 <code>cancelling</code>으로 고정한 뒤부터는 세 가지가 보장됩니다.</p>
+<ol><li>취소 버튼 연타 시 이미 <code>cancelling</code> 상태이므로 중복 취소 API가 나가지 않습니다.</li><li>SSE가 완전히 닫히기 전에 마지막 이벤트가 흘러들어와도 <code>cancelling</code> 상태의 <code>reduce</code>가 이를 차단합니다.</li><li>취소 API가 네트워크 오류로 실패하면 <code>CancelApiFailed</code> 이벤트로 명시적 복구 경로(재시도 또는 강제 리셋)를 태울 수 있습니다.</li></ol>
+<hr />
+<h2>6. 검증 전략: SDK 없이 이벤트 시퀀스로 돌린 단위 테스트 88건</h2>
+<p>상태 판단을 순수 함수로 분리하고 나니 테스트 작성 비용이 크게 내려갔습니다. 실제 네트워크나 통화 SDK를 띄우지 않고, <code>reduce</code>에 이벤트 배열을 순서대로 밀어 넣는 방식으로 88건의 단위 테스트를 구성했습니다.</p>
+<p>테스트 케이스는 단순 정상 경로보다 <strong>실제 장애가 났던 경합 조합</strong> 위주로 묶었습니다.</p>
+<div class="table-wrap"><table><thead><tr><th>테스트 범주</th><th>대표 시나리오</th><th>기대 결과 (불변식)</th></tr></thead><tbody><tr><td><strong>정상 전이</strong></td><td><code>idle → matching → connecting → connected → ending → ended</code></td><td>각 단계에서 정확한 <code>CallEffect</code> 1회만 발행</td></tr><tr><td><strong>역순·지연 도착</strong></td><td><code>ending</code> 진입 후 뒤늦게 <code>SdkJoined</code> 도착</td><td>상태는 <code>ending</code> 유지, <code>LeaveRtcRoom</code> 정리 Effect 발행</td></tr><tr><td><strong>세션 혼선 차단</strong></td><td>세션 A의 <code>SseClosed</code>가 세션 B 진행 중 도착</td><td><code>sessionId</code> 불일치로 무시(no-op)</td></tr><tr><td><strong>취소 경합</strong></td><td><code>matching</code> → <code>RequestCancel</code> → 지연 <code>MatchFound</code> → <code>SseClosed</code> → <code>CancelApiSucceeded</code></td><td><code>MatchFound</code> 무시, <code>SseClosed</code> 이후에만 <code>CallCancelApi</code> 발행</td></tr><tr><td><strong>중복 입력</strong></td><td><code>RequestCancel</code> 또는 <code>HangupRequested</code> 3회 연속 입력</td><td>첫 입력만 상태 전이·Effect 발행, 이후 무시</td></tr><tr><td><strong>실패·타임아웃</strong></td><td>연결 타임아웃·취소 API 실패·SDK 오류 발생</td><td>앱이 중간 상태(<code>connecting</code>/<code>cancelling</code>)에 영구 고착되지 않고 탈출</td></tr></tbody></table></div>
+<p>이 테스트 묶음은 SDK 의존성이 없어 로컬과 CI에서 수 초 안에 끝납니다. 이후 통화 기능에 새 상태나 이벤트를 추가할 때도 기존 88건이 깨지는지 바로 확인할 수 있었습니다.</p>
+<hr />
+<h2>7. 트레이드오프와 돌아보며</h2>
+<p>순수 FSM 분리가 모든 화면의 정답은 아닙니다. 실제로 도입하면서 감수한 비용도 분명했습니다.</p>
+<ul><li><strong>보일러플레이트 증가</strong>: 상태, 이벤트, Effect 클래스를 따로 정의해야 해서 단순한 CRUD 폼이나 일회성 조회 화면에 쓰면 오히려 코드가 무거워집니다.</li><li><strong>EffectRunner 경계 관리</strong>: <code>reduce</code>는 순수하지만, <code>EffectRunner</code>가 예외를 삼키거나 이벤트를 빼먹으면 상태가 멈출 수 있습니다. 그래서 Runner 쪽에는 타임아웃과 실패 이벤트 발행을 빠뜨리지 않는 규칙을 따로 뒀습니다.</li></ul>
+<p>그럼에도 <strong>외부 스트림(SSE/WebSocket) + 네이티브 SDK 콜백 + 사용자 취소가 한 화면에서 겹치는 도메인</strong>에서는 얻는 이득이 비용보다 훨씬 컸습니다. 버그가 제보됐을 때 &quot;로그에 찍힌 이벤트 순서를 그대로 테스트 코드 한 줄로 옮겨 재현하고 고치는&quot; 작업 흐름이 생겼기 때문입니다.</p>
+<p>앞으로도 새 기능을 설계할 때 모든 곳에 FSM을 넣기보다, <strong>&quot;비동기 이벤트가 2개 이상의 출처에서 들어오고, 순서가 뒤집혔을 때 돈이나 사용자 신뢰가 깨지는가?&quot;</strong>를 기준으로 도입 여부를 먼저 따지려 합니다.</p>
+    </article>
+    <footer>
+      <span>채수혁 (Suhyeok Chae) · TypeScript · Flutter · NestJS</span>
+      <span><a href="/">← 글 목록으로</a> · <a href="https://github.com/ienrum" target="_blank" rel="noopener">github.com/ienrum</a></span>
+    </footer>
+  </div>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'neutral' });
+  </script>
+</body>
+</html>
